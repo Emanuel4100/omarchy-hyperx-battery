@@ -17,6 +17,8 @@ BarWidget {
 
   readonly property string statePath: (Quickshell.env("XDG_RUNTIME_DIR") || "") + "/hyperx-mouse-battery.json"
   readonly property int lowBatteryThreshold: Math.max(0, Math.round(Number(root.setting("lowBatteryThreshold", 20)) || 0))
+  readonly property string iconStyle: String(root.setting("iconStyle", "Trace"))
+  readonly property string showPercent: String(root.setting("showPercent", "Always"))
 
   property bool ok: false
   property int percent: -1
@@ -31,34 +33,34 @@ BarWidget {
   // nothing in the file can flag its own absence.
   property bool daemonSilent: false
 
-  // Same battery glyph ramp the built-in power panel uses (Model.js), so a
-  // low mouse battery reads the same as a low laptop battery at a glance.
-  readonly property var dischargeIcons: ["󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹"]
-  readonly property var chargeIcons: ["󰢜", "󰂆", "󰂇", "󰂈", "󰢝", "󰂉", "󰢞", "󰂊", "󰂋", "󰂅"]
+  // Nothing to draw a level from: no reading yet, or the daemon went quiet.
+  // Both icons show a dashed outline instead.
+  readonly property bool asleep: !root.ok || root.percent < 0 || root.daemonSilent
+  readonly property bool low: !root.asleep && !root.stale && !root.charging &&
+    root.lowBatteryThreshold > 0 && root.percent <= root.lowBatteryThreshold
+  readonly property bool pulsing: root.charging && !root.asleep && !root.stale
 
-  function batteryGlyph() {
-    var idx = Math.max(0, Math.min(9, Math.floor(root.percent / 10)))
-    if (root.percent >= 100) idx = 9
-    return root.charging ? root.chargeIcons[idx] : root.dischargeIcons[idx]
-  }
+  // Theme roles only (text, muted, alert, accent): some themes map their
+  // "red" and "green" keys to other hues, so a fixed "good" green would lie.
+  readonly property color foregroundColor: root.bar ? root.bar.barForeground : Color.foreground
+  readonly property color lineColor: (root.asleep || root.stale) ? Color.muted : (root.low ? Color.urgent : root.foregroundColor)
+  readonly property color levelColor: root.pulsing ? Color.accent : root.lineColor
+  // Opaque even over a translucent bar, or the Chip's content would tint
+  // with the fill under it.
+  readonly property color knockoutColor: Qt.alpha(root.bar ? root.bar.background : Color.bar.background, 1)
 
-  // Nerd Font mdi-mouse (U+F037D) — a monochrome vector glyph from the same
-  // font as the rest of the bar, so it inherits widgetColor() below. The
-  // previous 🖱 emoji came from Noto Color Emoji, a fixed-color glyph that
-  // ignores Text.color entirely, which is why it always rendered plain white
-  // regardless of theme or low-battery state.
-  readonly property string mouseGlyph: "󰍽"
+  // A touch under the bar's icon canvas: the mouse is tall and narrow, so at
+  // full canvas height it reads larger than its square neighbours.
+  readonly property real iconHeight: Style.bar.iconCanvas * 0.8125
+  readonly property real labelGap: Style.spaceReal(4)
 
-  function widgetText() {
-    if (!root.ok || root.percent < 0) return root.mouseGlyph + " …"
-    return root.mouseGlyph + " " + root.batteryGlyph() + " " + root.percent + "%"
-  }
-
-  function widgetColor() {
-    if (!root.ok || root.daemonSilent || root.stale) return Color.muted
-    if (!root.charging && root.lowBatteryThreshold > 0 && root.percent >= 0 && root.percent <= root.lowBatteryThreshold)
-      return Color.urgent
-    return root.bar ? root.bar.barForeground : Color.foreground
+  // Chip carries the number inside the pill; vertical bars have no room for it.
+  readonly property bool labelShown: {
+    if (root.iconStyle === "Chip" || root.asleep || button.vertical) return false
+    if (root.showPercent === "Never") return false
+    if (root.showPercent === "On hover") return button.tooltipHovered
+    if (root.showPercent === "When low") return root.low
+    return true
   }
 
   function tooltip() {
@@ -157,14 +159,87 @@ BarWidget {
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
+  Component {
+    id: traceIcon
+
+    TraceIcon {
+      iconHeight: root.iconHeight
+      level: root.asleep ? 0 : root.percent / 100
+      color: root.lineColor
+      levelColor: root.levelColor
+      asleep: root.asleep
+      pulsing: root.pulsing
+    }
+  }
+
+  Component {
+    id: chipIcon
+
+    ChipIcon {
+      iconHeight: root.iconHeight
+      level: root.asleep ? 0 : root.percent / 100
+      label: root.asleep ? "–" : String(root.percent)
+      fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
+      color: root.lineColor
+      levelColor: root.levelColor
+      knockoutColor: root.knockoutColor
+      asleep: root.asleep
+      pulsing: root.pulsing
+    }
+  }
+
   WidgetButton {
     id: button
     anchors.fill: parent
     bar: root.bar
-    text: root.widgetText()
-    fontSize: Style.bar.iconFont
-    foreground: root.widgetColor()
+    labelVisible: false
+    hasVisualContent: true
+    fixedWidth: vertical ? -1 : content.width + scaledHorizontalMargin * 2
+    fixedHeight: vertical ? content.height + scaledVerticalPadding * 2 : -1
     pressable: false
     tooltipText: root.tooltip()
+
+    Row {
+      id: content
+      anchors.centerIn: parent
+
+      Loader {
+        anchors.verticalCenter: parent.verticalCenter
+        sourceComponent: root.iconStyle === "Chip" ? chipIcon : traceIcon
+      }
+
+      // The percentage slides out from behind the icon rather than popping
+      // in, since "On hover" toggles it under the pointer.
+      Item {
+        id: labelSlot
+        property real reveal: root.labelShown ? 1 : 0
+        Behavior on reveal {
+          NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+        }
+
+        anchors.verticalCenter: parent.verticalCenter
+        width: (percentText.implicitWidth + root.labelGap) * reveal
+        height: percentText.implicitHeight
+        visible: reveal > 0
+        opacity: reveal
+        clip: true
+
+        Text {
+          id: percentText
+          x: root.labelGap
+          textFormat: Text.PlainText
+          text: root.percent + "%"
+          color: root.lineColor
+          font.family: root.bar ? root.bar.fontFamily : Style.font.family
+          font.pixelSize: Style.bar.iconFont
+          renderType: Text.NativeRendering
+
+          Behavior on color {
+            enabled: !root.bar || root.bar.foregroundAnimationEnabled
+            ColorAnimation { duration: 160 }
+          }
+        }
+      }
+    }
   }
 }

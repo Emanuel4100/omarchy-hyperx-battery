@@ -6,7 +6,7 @@ An Omarchy 4 bar-widget plugin (`BarWidget.qml`) backed by a small Rust daemon (
 
 ## How It Works
 
-A small **Rust daemon** polls the mouse over HID (`/dev/hidrawN`) every **15 seconds** (configurable) and writes the result to a JSON file. The bar widget just reads that file: a bar icon showing the same battery glyph ramp as Omarchy's own power panel (🔋/⚡ style, 10 steps) plus the percentage, colored `Color.urgent` at/below the configured low-battery threshold, `Color.muted` when the reading is stale or the daemon has gone silent. Tooltip shows charging state and, if the daemon can't read the mouse for a long time, why.
+A small **Rust daemon** polls the mouse over HID (`/dev/hidrawN`) every **15 seconds** (configurable) and writes the result to a JSON file. The bar widget just reads that file and draws a single mouse-shaped gauge in one of two styles: **Trace**, where the mouse outline is the gauge and the charge climbs both sides of the shell, or **Chip**, a rounded pill that fills like a phone battery with the mouse and the percentage inside. It turns `Color.urgent` at/below the configured low-battery threshold, `Color.accent` with a slow pulse while charging, `Color.muted` when the reading is stale, and a dashed outline when there is no reading or the daemon has gone silent. Tooltip shows charging state and, if the daemon can't read the mouse for a long time, why.
 
 ### HID Protocol
 
@@ -51,6 +51,18 @@ Written atomically to `$XDG_RUNTIME_DIR/hyperx-mouse-battery.json`:
 | `updated` | int | Unix timestamp of last daemon write |
 
 A **low battery alarm** threshold (0 = off) is the widget's `lowBatteryThreshold` setting: `omarchy bar set emanuel.hyperx-battery lowBatteryThreshold <n>`.
+
+The icon has two more settings, also editable from the bar's widget settings:
+
+| Setting | Values | Default |
+|---------|--------|---------|
+| `iconStyle` | `Trace`, `Chip` | `Trace` |
+| `showPercent` | `Always`, `On hover`, `When low`, `Never` (Trace only; Chip always shows the number) | `Always` |
+
+```bash
+omarchy bar set emanuel.hyperx-battery iconStyle Chip
+omarchy bar set emanuel.hyperx-battery showPercent "On hover"
+```
 
 ## Requirements
 
@@ -114,6 +126,9 @@ Environment=HYPERX_MANAGER_ERROR_AFTER_SECS=7200
 .
 ├── manifest.json                  # Plugin id, bar-widget metadata, settings schema
 ├── BarWidget.qml                  # Reads the daemon's JSON state file, renders the bar icon
+├── TraceIcon.qml                  # "Trace" style: mouse outline as the gauge
+├── ChipIcon.qml                   # "Chip" style: filling pill with mouse + number
+├── MouseShape.js                  # Shared mouse outline paths for both icons
 ├── install.sh                     # Build + install daemon and systemd unit, add the widget to the bar
 ├── bin/
 │   └── hyperx-show-battery-state  # Pretty-print the daemon's state file

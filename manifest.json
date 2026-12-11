@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "emanuel.hyperx-battery",
   "name": "HyperX Mouse Battery",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Emanuel4100",
   "license": "GPL-2.0-or-later",
   "description": "Battery percentage, charging status, and a low-battery alert for the HyperX Pulsefire Haste 2 Wireless mouse, read from the hyperx-mouse-battery daemon's state file.",
@@ -21,6 +21,30 @@
     "allowMultiple": false,
     "defaultSection": "right",
     "schema": [
+      {
+        "key": "iconStyle",
+        "type": "enum",
+        "label": "Icon style",
+        "options": [
+          "Trace",
+          "Chip"
+        ],
+        "defaultValue": "Trace",
+        "description": "Trace makes the mouse outline the gauge: the charge climbs both sides of the shell from the bottom. Chip is a rounded pill that fills like a phone battery, with the mouse and the percentage printed inside."
+      },
+      {
+        "key": "showPercent",
+        "type": "enum",
+        "label": "Show percentage",
+        "options": [
+          "Always",
+          "On hover",
+          "When low",
+          "Never"
+        ],
+        "defaultValue": "Always",
+        "description": "When the number appears next to the Trace icon. On hover slides it out while the pointer is over the widget; When low shows it only at or below the low-battery threshold. Chip always shows the number inside the pill."
+      },
       {
         "key": "lowBatteryThreshold",
         "type": "number",
